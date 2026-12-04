@@ -1,6 +1,6 @@
 // 点検ランチャーをスマホに保存して、電波がなくても起動できるようにする。
 // ファイルを更新したら VERSION を上げること（古い保存分が入れ替わる）。
-const VERSION = "launcher-v1";
+const VERSION = "launcher-v2";
 const FILES = ["./", "index.html", "jsQR.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {

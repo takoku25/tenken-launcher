@@ -22,6 +22,7 @@
   #photo { display: none; }
   #app { position: fixed; inset: 0; display: none; flex-direction: column; background: #fff; }
   #bar { display: flex; align-items: center; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) 12px 6px; background: #1f3a5f; }
+  #loc { font-size: 14px; opacity: .9; }
   #bar button { font: inherit; padding: 6px 12px; border: 0; border-radius: 6px; background: #fff; color: #1f3a5f; }
   iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 </style>
@@ -37,7 +38,7 @@
   </div>
 </div>
 <div id="app">
-  <div id="bar"><button id="back">◀ 読み取りに戻る</button></div>
+  <div id="bar"><button id="back">◀ 読み取りに戻る</button><span id="loc"></span></div>
   <iframe id="frame" title="アプリ" sandbox="allow-scripts allow-forms"></iframe>
 </div>
 <script src="jsQR.js"></script>
@@ -57,6 +58,39 @@ const ctx = work.getContext("2d", { willReadFrequently: true });
 let stream = null, scanning = false, timer = 0;
 
 const say = text => { msg.textContent = text; };
+
+// 位置情報: 起動したときから測位を続け、点検アプリには変数 L として渡す。
+// L は {緯度, 経度, 誤差m} か、取れないときはその理由の文字列。日時はアプリ側で付ける。
+const frame = document.getElementById("frame");
+const locLabel = document.getElementById("loc");
+let place = "取得中";
+
+function sharePlace() {
+  locLabel.textContent = typeof place === "string" ? "位置: " + place : "位置: 誤差 約" + place["誤差m"] + "m";
+  if (frame.contentWindow) frame.contentWindow.postMessage({ L: place }, "*");
+}
+
+if (navigator.geolocation) {
+  navigator.geolocation.watchPosition(p => {
+    place = {
+      "緯度": Number(p.coords.latitude.toFixed(6)),
+      "経度": Number(p.coords.longitude.toFixed(6)),
+      "誤差m": Math.round(p.coords.accuracy)
+    };
+    sharePlace();
+  }, e => {
+    // 一度取れた位置は、その後の一時的な失敗では消さない
+    if (typeof place === "string") { place = e.code === 1 ? "許可されていません" : "取得できません"; sharePlace(); }
+  }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 60000 });
+} else {
+  place = "取得できません";
+}
+
+// アプリのHTMLの末尾に足す小さなスクリプト: L を用意し、位置が更新されたら受け取る
+function placeHook() {
+  const now = JSON.stringify(place).replace(/</g, "\\u003c");
+  return "<script>var L=" + now + ";addEventListener('message',e=>{if(e.source===parent&&e.data&&'L' in e.data)L=e.data.L})<\/script>";
+}
 
 function b64bytes(b64) {
   const bin = atob(b64);
@@ -86,9 +120,10 @@ async function launch(text) {
   try {
     const html = await toHtml(text);
     if (html === null) return;
-    document.getElementById("frame").srcdoc = html;
+    frame.srcdoc = html + placeHook();
     document.getElementById("scan").style.display = "none";
     document.getElementById("app").style.display = "flex";
+    sharePlace();
   } catch (e) {
     say("起動できませんでした: " + e.message + "。もう一度読み取ってください。");
     startCamera();
@@ -184,7 +219,7 @@ document.getElementById("photo").addEventListener("change", async e => {
 });
 
 document.getElementById("back").addEventListener("click", () => {
-  document.getElementById("frame").srcdoc = "";
+  frame.srcdoc = "";
   document.getElementById("app").style.display = "none";
   document.getElementById("scan").style.display = "flex";
   say("カメラを起動しています…");
